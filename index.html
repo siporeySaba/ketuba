@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>כתובה בכתב יד</title>
+<meta name="description" content="מכניסים את פרטי החתונה ומקבלים כתובה מעוצבת, ספרדית או אשכנזית, בכתב יד. הכל נשמר רק במכשיר שלכם.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📜</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bellefair&family=Frank+Ruhl+Libre:wght@400;500;700&family=Gveret+Levin&family=Playpen+Sans+Hebrew:wght@400&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>(function(){if(/^(localhost|127.|192.168.)/.test(location.hostname))return;var s=document.createElement('script');s.async=true;s.src='//gc.zgo.at/count.js';s.setAttribute('data-goatcounter','https://siporeysaba.goatcounter.com/count');s.onload=function(){try{window.goatcounter.count({path:'site-ketuba',title:'ketuba',event:true})}catch(e){}};document.head.appendChild(s)})();</script>
+</head>
+<body>
+<header class="top">
+  <h1>📜 כתובה בכתב יד</h1>
+  <p>מדביקים פרטים, מקליטים או מעלים מסמך, ומקבלים כתובה מוכנה לשיתוף. הכל נשמר רק במכשיר שלכם.</p>
+</header>
+
+<main class="wrap">
+  <section class="panel" id="inputPanel">
+    <h2>1. מאיפה הפרטים?</h2>
+    <textarea id="free" rows="5" placeholder="לדוגמה: החתן משה בן יעקב, הכלה שרה בת אברהם, החתונה ב-10.12.2026 באולם הדקל, רחוב הגפן 5, ירושלים. עדים: דוד לוי, יוסף כהן"></textarea>
+    <div class="row">
+      <button id="mic" class="ghost" type="button">🎙️ הקלטה</button>
+      <label class="ghost btnlike">📄 מסמך<input id="file" type="file" accept=".txt,.docx,text/plain" hidden></label>
+      <button id="parse" class="primary" type="button">✨ מלא את הפרטים</button>
+    </div>
+    <p class="hint" id="parseMsg"></p>
+  </section>
+
+  <section class="panel">
+    <h2>2. בדיקה ועריכה</h2>
+    <div class="seg" role="radiogroup" aria-label="סוג הכתובה">
+      <label><input type="radio" name="type" value="sfaradi"> ספרדית</label>
+      <label><input type="radio" name="type" value="ashkenazi" checked> אשכנזית</label>
+    </div>
+    <form id="form" class="grid" autocomplete="off">
+      <label>שם החתן<input name="groom"></label>
+      <label>שם אבי החתן<input name="groomFather"></label>
+      <label>שם הכלה<input name="bride"></label>
+      <label>שם אבי הכלה<input name="brideFather"></label>
+      <label>מעמד הכלה
+        <select name="status"><option>בתולתא</option><option>ארמלתא</option><option>מתרכתא</option></select>
+      </label>
+      <label>תאריך החתונה<input name="date" type="date"></label>
+      <label class="check"><input type="checkbox" name="afterSunset"> החופה אחרי השקיעה</label>
+      <p class="hint full" id="hebDate"></p>
+      <label>עיר (כפי שתיכתב בכתובה)<input name="city" placeholder="לדוגמה: ירושלים עיר הקודש"></label>
+      <label>אולם<input name="hall"></label>
+      <label class="full">כתובת האולם<input name="address"></label>
+      <label class="sf">נדוניא (ספרדית)<input name="dowry" value="מאה זקוקים כסף צרוף"></label>
+      <label class="sf">תוספת (ספרדית)<input name="addition" value="מאה זקוקים כסף צרוף"></label>
+      <label>עד ראשון<input name="witness1"></label>
+      <label>עד שני<input name="witness2"></label>
+      <label class="check full"><input type="checkbox" name="groomSign" checked> שם החתן בשורת החתימה</label>
+      <label class="full">כתב היד
+        <select name="hand"><option value="gveret">גברת לוין – כתב יד מסולסל</option><option value="playpen">כתב יד עגול וברור</option></select>
+      </label>
+    </form>
+  </section>
+
+  <section class="panel preview">
+    <h2>3. הכתובה</h2>
+    <canvas id="cv" aria-label="תצוגה מקדימה של הכתובה"></canvas>
+    <div class="row">
+      <button id="download" class="primary" type="button">⬇️ הורדה באיכות גבוהה</button>
+      <button id="share" class="ghost" type="button">📤 שיתוף</button>
+    </div>
+    <div class="row">
+      <button id="saveAs" class="ghost" type="button">💾 שמירה ברשימה</button>
+      <button id="new" class="ghost" type="button">🆕 כתובה חדשה</button>
+    </div>
+    <p class="hint">זו כתובה למזכרת ולתצוגה. כתובה לחופה נכתבת ונבדקת על ידי רב.</p>
+  </section>
+
+  <section class="panel" id="savedPanel" hidden>
+    <h2>הכתובות שלי</h2>
+    <ul id="saved" class="saved"></ul>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
