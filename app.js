@@ -1,9 +1,12 @@
 import { render, loadFonts, W, H } from "./render.js";
 import { hebrewDate } from "./text.js";
+import { listKetubot, saveKetuba, removeKetuba, newId } from "./storage.js";
 
 const $ = id => document.getElementById(id);
 const form = $("form"), cv = $("cv");
-const KEY = "ketuba-current", LIST = "ketuba-saved";
+const KEY = "ketuba-current";
+let currentId = null;      // מזהה הכתובה הפתוחה ברשימת הכתובות הקודמות
+let fromText = new Set();  // שדות שמולאו מתיבת המלל (נמחקים אם המילה נמחקה מהמלל)
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
@@ -13,6 +16,7 @@ const store = {
 function getData() {
   const d = { type: document.querySelector('input[name="type"]:checked').value };
   for (const el of form.elements) if (el.name) d[el.name] = el.type === "checkbox" ? el.checked : el.value.trim();
+  d.free = $("free").value;
   return d;
 }
 function setData(d) {
@@ -21,23 +25,31 @@ function setData(d) {
     if (!el.name || !(el.name in d)) continue;
     if (el.type === "checkbox") el.checked = !!d[el.name]; else el.value = d[el.name] ?? "";
   }
+  if ("free" in d) $("free").value = d.free || "";
 }
 
-let timer = 0;
+let timer = 0, saveTimer = 0;
 function update() {
   const d = getData();
   document.body.classList.toggle("is-sf", d.type === "sfaradi");
   const hd = hebrewDate(d.date, d.afterSunset);
   $("hebDate").textContent = hd ? `בכתובה ייכתב: ${hd.weekday} ${hd.day} ${hd.month} (${hd.short})` : "";
-  store.set(KEY, d);
+  store.set(KEY, { ...d, _id: currentId });
   clearTimeout(timer);
   timer = setTimeout(() => render(cv, d), 120);
+  // שמירה אוטומטית ברשימת הכתובות הקודמות ברגע שיש שם חתן או כלה
+  clearTimeout(saveTimer);
+  if (d.groom || d.bride) saveTimer = setTimeout(async () => {
+    currentId ||= newId();
+    store.set(KEY, { ...d, _id: currentId });
+    await saveKetuba(currentId, d); renderSaved();
+  }, 700);
 }
-form.addEventListener("input", update);
+form.addEventListener("input", e => { if (e.target.name) fromText.delete(e.target.name); update(); });
 document.querySelectorAll('input[name="type"]').forEach(r => r.addEventListener("change", update));
 
 // ---------- חילוץ פרטים ממלל חופשי (בלי בינה מלאכותית) ----------
-const STOP = new Set(["בן", "בת", "החתן", "והחתן", "חתן", "הכלה", "והכלה", "כלה", "אולם", "באולם", "האולם", "תאריך", "בתאריך", "עיר", "בעיר", "כתובת", "בכתובת", "רחוב", "ברחוב", "עדים", "העדים", "והעדים", "החתונה", "והחתונה", "חתונה", "תהיה", "יהיה", "שם", "אבי", "ואבי", "שעה", "בשעה", "יום", "ביום", "החופה", "חופה", "והעדים:", "מקום", "במקום"]);
+const STOP = new Set(["בן", "בת", "החתן", "והחתן", "חתן", "הכלה", "והכלה", "כלה", "אולם", "באולם", "האולם", "תאריך", "בתאריך", "עיר", "בעיר", "כתובת", "בכתובת", "רחוב", "ברחוב", "עדים", "העדים", "והעדים", "החתונה", "והחתונה", "חתונה", "תהיה", "יהיה", "שם", "אבי", "ואבי", "שעה", "בשעה", "יום", "ביום", "החופה", "חופה", "והעדים:", "מקום", "במקום", "עד", "העד", "והעד", "ועד"]);
 const MONTHS_G = { ינואר: 1, פברואר: 2, מרץ: 3, מרס: 3, אפריל: 4, מאי: 5, יוני: 6, יולי: 7, אוגוסט: 8, ספטמבר: 9, אוקטובר: 10, נובמבר: 11, דצמבר: 12 };
 const CITIES = ["ירושלים", "תל אביב", "חיפה", "באר שבע", "בני ברק", "פתח תקווה", "פתח תקוה", "ראשון לציון", "אשדוד", "אשקלון", "נתניה", "חולון", "בת ים", "רמת גן", "רחובות", "הרצליה", "כפר סבא", "רעננה", "מודיעין", "בית שמש", "אלעד", "ביתר עילית", "מודיעין עילית", "צפת", "טבריה", "עפולה", "נצרת עילית", "קריית גת", "קרית גת", "קריית שמונה", "דימונה", "אופקים", "נתיבות", "שדרות", "אילת", "חדרה", "יבנה", "גבעתיים", "הוד השרון", "רמלה", "לוד", "נס ציונה", "קריית אתא", "קרית אתא", "עכו", "נהריה", "כרמיאל", "מעלה אדומים", "אריאל", "גבעת שמואל", "יקנעם", "זכרון יעקב", "קיסריה", "ראש העין", "אור יהודה", "קריית מלאכי", "באר יעקב", "גדרה"];
 const clean = w => w.replace(/^[\s"'״׳(\-–:]+|[\s"'״׳)\-–:,.;!?]+$/g, "");
@@ -121,25 +133,56 @@ function extract(text) {
   if (!out.city) { const c = CITIES.find(c => t.includes(c)); if (c) out.city = c; }
   if (out.city && out.hall) out.hall = out.hall.replace(new RegExp("\\s*ו?ב?" + out.city + "$"), "");
   if (out.city && out.address) out.address = out.address.replace(new RegExp(`[,\\s]*${out.city}$`), "");
-  // עדים
-  k = findKey(/^ו?ה?עדים$/);
-  if (k >= 0) {
-    const rest = toks.slice(k + 1).join(" ").split(/[.\n;]/)[0];
-    const names = rest.split(/,|\s+ו(?=[א-ת])/).map(s => clean(s.trim())).filter(Boolean);
-    if (names[0]) out.witness1 = names[0];
-    if (names[1]) out.witness2 = names[1];
-  }
+  // עדים: "עדים: א, ב" / "העדים א ו-ב" / "עד ראשון א" / "עד שני ב" / "העד א"
+  const witnesses = [];
+  const ORD = /^(ראשון|ראשונה|א|א'|אחד|שני|שנייה|שניה|ב|ב'|נוסף|השני|הראשון)$/;
+  const names = (i, max) => {
+    const got = []; let cur = [];
+    const push = () => { if (cur.length) got.push(cur.join(" ")); cur = []; };
+    for (; i < toks.length && got.length < max; i++) {
+      const raw = toks[i], w = clean(raw);
+      if (!w || /^[:\-–]$/.test(raw)) continue;
+      if (!cur.length && ORD.test(w)) continue;
+      if (STOP.has(w) || /\d/.test(w)) break;
+      if (cur.length && /^ו[א-ת]{2,}/.test(w)) { push(); cur.push(w.slice(1)); }
+      else cur.push(w);
+      if (/[,;]$/.test(raw) || cur.length === 3) push();
+      if (/[.!?\n]$/.test(raw)) break;
+    }
+    push();
+    return got.slice(0, max);
+  };
+  toks.forEach((x, i) => {
+    const w = clean(x);
+    if (/^ו?ה?עדים$/.test(w)) witnesses.push(...names(i + 1, 2));
+    else if (/^ו?ה?עד$/.test(w) && (/^ו?ה?עד$/.test(w) && w !== "עד" || ORD.test(clean(toks[i + 1] || "")) || /:$/.test(x))) witnesses.push(...names(i + 1, 1));
+  });
+  const uniq = [...new Set(witnesses.filter(Boolean))];
+  if (uniq[0]) out.witness1 = uniq[0];
+  if (uniq[1]) out.witness2 = uniq[1];
   for (const key of Object.keys(out)) if (out[key] === "") delete out[key];
   return out;
 }
 
 const LABELS = { groom: "חתן", groomFather: "אבי החתן", bride: "כלה", brideFather: "אבי הכלה", date: "תאריך", city: "עיר", hall: "אולם", address: "כתובת", witness1: "עד", witness2: "עד שני" };
-$("parse").onclick = () => {
+// מילוי מהמלל: מה שנמצא נכנס לטופס, ומה שמולא קודם מהמלל ונמחק ממנו – מתרוקן
+const TEXT_FIELDS = ["groom", "groomFather", "bride", "brideFather", "date", "city", "hall", "address", "witness1", "witness2"];
+function applyText(quiet) {
   const found = extract($("free").value);
-  setData(found); update();
+  const clear = {};
+  for (const f of fromText) if (!(f in found) && TEXT_FIELDS.includes(f)) clear[f] = "";
+  setData({ ...clear, ...found });
+  fromText = new Set(Object.keys(found).filter(k => TEXT_FIELDS.includes(k)));
+  update();
+  return found;
+}
+let textTimer = 0;
+$("free").addEventListener("input", () => { clearTimeout(textTimer); textTimer = setTimeout(() => showFound(applyText()), 450); });
+function showFound(found) {
   const names = Object.keys(found).filter(k => LABELS[k]).map(k => LABELS[k]);
   $("parseMsg").textContent = names.length ? `מילאתי: ${names.join(", ")}. בדקו ותקנו למטה.` : "לא זיהיתי פרטים. נסו לכתוב למשל: החתן משה בן יעקב, הכלה שרה בת אברהם";
-};
+}
+$("parse").onclick = () => showFound(applyText());
 
 // ---------- הקלטה (זיהוי דיבור של הדפדפן) ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -192,36 +235,37 @@ $("share").onclick = async () => {
   else { download(); }
 };
 
-// ---------- כתובות שמורות ----------
-function renderSaved() {
-  const list = store.get(LIST, []);
+// ---------- כתובות קודמות ----------
+async function renderSaved() {
+  const list = await listKetubot();
   $("savedPanel").hidden = !list.length;
   $("saved").innerHTML = "";
-  list.forEach((d, i) => {
-    const li = document.createElement("li");
-    const s = document.createElement("span"); s.textContent = `${d.groom || "?"} ו${d.bride || "?"} · ${d.type === "sfaradi" ? "ספרדית" : "אשכנזית"}`;
+  for (const r of list) {
+    const d = r.data, li = document.createElement("li");
+    if (r.id === currentId) li.className = "cur";
+    const s = document.createElement("span");
+    const when = new Date(r.updated).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+    s.innerHTML = "<b></b><small></small>";
+    s.firstChild.textContent = `${d.groom || "?"} ו${d.bride || "?"}`;
+    s.lastChild.textContent = `${d.type === "sfaradi" ? "ספרדית" : "אשכנזית"}${d.date ? " · " + d.date.split("-").reverse().join(".") : ""} · נערכה ${when}${r.id === currentId ? " · פתוחה עכשיו" : ""}`;
     const o = document.createElement("button"); o.className = "ghost"; o.textContent = "פתיחה";
-    o.onclick = () => { setData(d); update(); scrollTo({ top: 0, behavior: "smooth" }); };
+    o.onclick = () => { currentId = r.id; fromText = new Set(); form.reset(); setData(d); update(); renderSaved(); scrollTo({ top: 0, behavior: "smooth" }); };
     const x = document.createElement("button"); x.className = "ghost"; x.textContent = "🗑"; x.setAttribute("aria-label", "מחיקה");
-    x.onclick = () => { if (confirm("למחוק את הכתובה מהרשימה?")) { list.splice(i, 1); store.set(LIST, list); renderSaved(); } };
+    x.onclick = async () => { if (confirm("למחוק את הכתובה מהרשימה?")) { await removeKetuba(r.id); if (r.id === currentId) currentId = null; renderSaved(); } };
     li.append(s, o, x); $("saved").append(li);
-  });
+  }
 }
-$("saveAs").onclick = () => {
-  const d = getData(), list = store.get(LIST, []);
-  const i = list.findIndex(x => x.groom === d.groom && x.bride === d.bride);
-  if (i >= 0) list[i] = d; else list.unshift(d);
-  store.set(LIST, list); renderSaved();
-  $("saveAs").textContent = "נשמר ✓"; setTimeout(() => $("saveAs").textContent = "💾 שמירה ברשימה", 1600);
-};
 $("new").onclick = () => {
-  if (!confirm("לנקות את הטופס ולהתחיל כתובה חדשה?")) return;
-  form.reset(); $("free").value = ""; $("parseMsg").textContent = ""; update();
+  if (!confirm("להתחיל כתובה חדשה? הנוכחית נשמרת ברשימת הכתובות הקודמות.")) return;
+  currentId = null; fromText = new Set();
+  form.reset(); $("free").value = ""; $("parseMsg").textContent = ""; update(); renderSaved();
 };
 
 // ---------- התחלה ----------
 cv.width = W; cv.height = H;
-setData(store.get(KEY, {}));
+const last = store.get(KEY, {});
+currentId = last._id || null;
+setData(last);
 renderSaved();
 document.body.classList.toggle("is-sf", getData().type === "sfaradi");
 loadFonts().then(update);

@@ -36,5 +36,7 @@ body:not(.is-sf) .sf { display:none; }
 canvas { width:100%; height:auto; display:block; border-radius:8px; box-shadow:0 10px 30px rgb(0 0 0 / .18); background:#efe2c4; }
 .saved { list-style:none; margin:0; padding:0; }
 .saved li { display:flex; gap:8px; align-items:center; border-top:1px solid var(--line); padding:8px 0; }
-.saved li span { flex:1; }
+.saved li span { flex:1; min-width:0; display:flex; flex-direction:column; }
+.saved li small { color:var(--mut); font-size:13px; }
+.saved li.cur b { color:var(--acc); }
 .saved button { padding:6px 10px; min-width:0; flex:none; }
